@@ -41,6 +41,8 @@ let installId: string | null = null
 // After a hard failure (403/429/network) don't hammer the endpoint: requests
 // are rate limited per address. Fall back to the legacy key for a while.
 let backoffUntilMs = 0
+// Why the last key request did not produce a key (shown in sync errors).
+let lastKeyProblem = ''
 
 function clientId(): string {
   return decodeApiKey(process.env.VRSRC_CLIENT_ID_ENC ?? '')
@@ -117,6 +119,7 @@ async function requestKey(baseUri: string): Promise<string> {
   const data = (await res.json()) as KeyResponse
   if (!data.apiKey || typeof data.apiKey !== 'string') throw new Error('no apiKey in response')
 
+  lastKeyProblem = ''
   addRedactedSecret(data.apiKey)
   const refreshAt = data.refreshAfter ? Date.parse(data.refreshAfter) : NaN
   cached = {
@@ -143,6 +146,7 @@ export async function getMirrorApiKey(baseUri: string): Promise<string> {
   if (!inflight) {
     inflight = requestKey(baseUri)
       .catch((err) => {
+        lastKeyProblem = err instanceof Error ? err.message : String(err)
         console.warn(
           '[KeyService] Key request failed, using legacy key:',
           err instanceof Error ? err.message : String(err)
@@ -154,6 +158,14 @@ export async function getMirrorApiKey(baseUri: string): Promise<string> {
       })
   }
   return inflight
+}
+
+/** Short diagnostic for error messages: why no short-lived key is in use. Empty when one is. */
+export function keyStatusHint(): string {
+  if (!hasKeyCredentials()) {
+    return ' [This build has no key-service credentials (VRSRC_CLIENT_ID / VRSRC_BUILD_SECRET).]'
+  }
+  return lastKeyProblem ? ` [Key request failed: ${lastKeyProblem}.]` : ''
 }
 
 /** Call after a 403 so the next getMirrorApiKey() fetches a fresh key. */

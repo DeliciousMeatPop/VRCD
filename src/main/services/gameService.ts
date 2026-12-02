@@ -8,7 +8,7 @@ import dependencyService from './dependencyService'
 import mirrorService from './mirrorService'
 import settingsService from './settingsService'
 import { getApiKey, redactApiKey as redactKey } from './apiKey'
-import { getMirrorApiKey, invalidateMirrorApiKey } from './keyService'
+import { getMirrorApiKey, invalidateMirrorApiKey, keyStatusHint } from './keyService'
 import { GameInfo, ServiceStatus, GamesAPI, BlacklistEntry } from '@shared/types'
 import metaStoreService from './metaStoreService'
 import EventEmitter from 'events'
@@ -557,12 +557,16 @@ class GameService extends EventEmitter implements GamesAPI {
       // execa rejects on non-zero exit, so translate the failure here
       const result = await rcloneProcess.catch((e: { exitCode?: number; stderr?: string }) => {
         if (/\b403\b|forbidden/i.test(String(e?.stderr ?? e))) invalidateMirrorApiKey()
-        throw new Error(friendlyRcloneError(e?.exitCode, String(e?.stderr ?? e), !!publicApiKey))
+        throw new Error(
+          friendlyRcloneError(e?.exitCode, String(e?.stderr ?? e), !!publicApiKey) + keyStatusHint()
+        )
       })
 
       if (result.exitCode !== 0) {
         console.error(`Rclone failed with exit code ${result.exitCode}: ${result.stderr}`)
-        throw new Error(friendlyRcloneError(result.exitCode, result.stderr, !!publicApiKey))
+        throw new Error(
+          friendlyRcloneError(result.exitCode, result.stderr, !!publicApiKey) + keyStatusHint()
+        )
       }
 
       console.log('Download complete')
