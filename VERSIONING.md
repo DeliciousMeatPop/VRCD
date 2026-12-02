@@ -7,7 +7,8 @@ automatically from the commit messages since the last release, using `scripts/ne
 
 1. Format is exactly three numbers, e.g. `2.1.1`. No `v` in the version (the git tag is `v2.1.1`),
    no leading zeros, no suffixes.
-2. Versions only go up. A release must be newer than the last one.
+2. Versions only go up. A release must be newer than the last one. The one exception is **rebuild**
+   (below), which redoes the current version without bumping it.
 3. The bump is decided by the highest-impact commit since the last release:
 
 | Bump | When | Commit examples |
@@ -36,6 +37,15 @@ GitHub, Actions, **Create Release**, Run workflow:
 The workflow writes the version into `package.json`, commits `chore: bump version to X.Y.Z [skip ci]`
 and tags `vX.Y.Z`. The last release is found from the highest `v*` tag, or from the latest bump commit
 if there are no tags.
+
+## Redoing a release (failed build, missing platform)
+
+Tick `rebuild` when running **Create Release**. It reuses the current version (the higher of the latest
+tag and `package.json`) and never bumps. If that release is already published it stays published and
+the assets are re-uploaded; a draft is recreated as a draft.
+
+To retry only the macOS build, run the **Mac Build** workflow with that version instead. It only uploads
+the two DMGs and touches nothing else.
 
 ## Check before releasing
 

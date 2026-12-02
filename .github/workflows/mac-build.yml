@@ -24,6 +24,7 @@ jobs:
   mac-build:
     name: Build and upload macOS DMG
     runs-on: macos-latest
+    timeout-minutes: 60
     permissions:
       contents: write
 
@@ -37,7 +38,18 @@ jobs:
           node-version: '20.x'
           cache: 'npm'
 
+      - name: Cache Electron binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: ${{ runner.os }}-electron-${{ hashFiles('**/package.json', '**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
       - name: Install dependencies
+        timeout-minutes: 15
         run: npm install --legacy-peer-deps
 
       - name: Pin version in package.json
@@ -55,10 +67,23 @@ jobs:
           VRSRC_API_KEY: ${{ secrets.VRSRC_API_KEY }}
           VRSRC_CLIENT_ID: ${{ secrets.VRSRC_CLIENT_ID }}
           VRSRC_BUILD_SECRET: ${{ secrets.VRSRC_BUILD_SECRET }}
+          ELECTRON_BUILDER_DOWNLOAD_TIMEOUT: 120000
+          npm_config_fetch_timeout: 120000
+          npm_config_fetch_retries: 5
+        timeout-minutes: 25
         run: |
-          npx electron-vite build
-          npx electron-builder --mac --dir --x64 --publish never
-          npx electron-builder --mac --dir --arm64 --publish never
+          # Retry: the usual failure is a hung electron/electron-builder download.
+          for i in 1 2 3; do
+            if npx electron-vite build \
+              && npx electron-builder --mac --dir --x64 --publish never \
+              && npx electron-builder --mac --dir --arm64 --publish never; then
+              exit 0
+            fi
+            echo "Build attempt $i failed, retrying in 30s..."
+            sleep 30
+          done
+          echo "Build failed after 3 attempts"
+          exit 1
 
       - name: Apply ad-hoc code signature to both app bundles
         shell: bash
