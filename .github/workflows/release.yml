@@ -97,7 +97,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # macOS is NOT built here: the separate `mac` job (mac-build.yml) builds and
+        # uploads the DMGs. Keeping a mac leg in this matrix meant a mac timeout
+        # failed a leg of `build`, and "Re-run failed jobs" then re-ran
+        # create_release and everything after it.
+        os: [ubuntu-latest, windows-latest]
 
     outputs:
       package_version: ${{ steps.build_details.outputs.package_version }}
