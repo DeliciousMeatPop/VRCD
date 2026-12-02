@@ -15,6 +15,10 @@ on:
     secrets:
       VRSRC_API_KEY:
         required: true
+      VRSRC_CLIENT_ID:
+        required: false
+      VRSRC_BUILD_SECRET:
+        required: false
 
 jobs:
   mac-build:
@@ -49,6 +53,8 @@ jobs:
       - name: Build app directories (no dmg-builder required)
         env:
           VRSRC_API_KEY: ${{ secrets.VRSRC_API_KEY }}
+          VRSRC_CLIENT_ID: ${{ secrets.VRSRC_CLIENT_ID }}
+          VRSRC_BUILD_SECRET: ${{ secrets.VRSRC_BUILD_SECRET }}
         run: |
           npx electron-vite build
           npx electron-builder --mac --dir --x64 --publish never

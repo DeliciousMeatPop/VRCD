@@ -2,9 +2,15 @@ name: Create Release
 on:
   workflow_dispatch:
     inputs:
+      bump:
+        description: 'Version bump. "auto" (default) decides from commits since the last release, see VERSIONING.md.'
+        required: false
+        default: 'auto'
+        type: choice
+        options: [auto, patch, minor, major]
       version:
-        description: 'Release version (e.g. 1.0.1) — used as tag (v$VERSION), title, and app version.'
-        required: true
+        description: 'Optional explicit version (e.g. 2.1.1). Leave empty for automatic. Must still follow VERSIONING.md.'
+        required: false
         type: string
 # push trigger removed — the workflow creates its own tag via gh release create,
 # which would otherwise re-trigger this same workflow in an infinite loop.
@@ -32,18 +38,15 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
-          REF_NAME: ${{ github.ref_name }}
+          INPUT_BUMP: ${{ github.event.inputs.bump }}
         run: |
-          set -euxo pipefail
-          if [ -n "${INPUT_VERSION:-}" ]; then
-            VERSION="${INPUT_VERSION#v}"
-          elif [[ "${REF_NAME:-}" == v*.*.* ]]; then
-            VERSION="${REF_NAME#v}"
-          else
-            VERSION="$(node -p "require('./package.json').version")"
-          fi
+          set -euo pipefail
+          # All versioning rules live in scripts/next_version.py (see VERSIONING.md).
+          ARGS=(--bump "${INPUT_BUMP:-auto}" --explain)
+          if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          VERSION="$(python3 scripts/next_version.py "${ARGS[@]}")"
           if [ -z "$VERSION" ]; then
-            echo "::error::Could not resolve a version from inputs/ref/package.json"
+            echo "::error::Could not resolve a version"
             exit 1
           fi
           echo "Resolved version: $VERSION"
@@ -165,6 +168,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VRSRC_API_KEY: ${{ secrets.VRSRC_API_KEY }}
+          VRSRC_CLIENT_ID: ${{ secrets.VRSRC_CLIENT_ID }}
+          VRSRC_BUILD_SECRET: ${{ secrets.VRSRC_BUILD_SECRET }}
           ELECTRON_BUILDER_DOWNLOAD_TIMEOUT: 120000
           npm_config_fetch_timeout: 120000
           npm_config_fetch_retry_mintimeout: 20000
@@ -302,5 +307,7 @@ jobs:
       version: ${{ needs.create_release.outputs.version }}
     secrets:
       VRSRC_API_KEY: ${{ secrets.VRSRC_API_KEY }}
+      VRSRC_CLIENT_ID: ${{ secrets.VRSRC_CLIENT_ID }}
+      VRSRC_BUILD_SECRET: ${{ secrets.VRSRC_BUILD_SECRET }}
     permissions:
       contents: write

@@ -8,6 +8,7 @@ import dependencyService from './dependencyService'
 import mirrorService from './mirrorService'
 import settingsService from './settingsService'
 import { getApiKey, redactApiKey as redactKey } from './apiKey'
+import { getMirrorApiKey, invalidateMirrorApiKey } from './keyService'
 import { GameInfo, ServiceStatus, GamesAPI, BlacklistEntry } from '@shared/types'
 import metaStoreService from './metaStoreService'
 import EventEmitter from 'events'
@@ -503,7 +504,7 @@ class GameService extends EventEmitter implements GamesAPI {
         '--progress'
       ]
 
-      const publicApiKey = getApiKey()
+      const publicApiKey = await getMirrorApiKey(baseUri)
       console.log('[GameService] public endpoint: api key present:', !!publicApiKey)
       if (!publicApiKey) {
         // JSON server config (baseUri + password) always goes out with the
@@ -555,6 +556,7 @@ class GameService extends EventEmitter implements GamesAPI {
       // Wait for process to complete
       // execa rejects on non-zero exit, so translate the failure here
       const result = await rcloneProcess.catch((e: { exitCode?: number; stderr?: string }) => {
+        if (/\b403\b|forbidden/i.test(String(e?.stderr ?? e))) invalidateMirrorApiKey()
         throw new Error(friendlyRcloneError(e?.exitCode, String(e?.stderr ?? e), !!publicApiKey))
       })
 
