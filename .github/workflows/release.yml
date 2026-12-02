@@ -8,6 +8,11 @@ on:
         default: 'auto'
         type: choice
         options: [auto, patch, minor, major]
+      rebuild:
+        description: 'Redo the CURRENT version (e.g. after a failed build) instead of bumping. A published release stays published; assets are re-uploaded.'
+        required: false
+        default: false
+        type: boolean
       version:
         description: 'Optional explicit version (e.g. 2.1.1). Leave empty for automatic. Must still follow VERSIONING.md.'
         required: false
@@ -39,11 +44,13 @@ jobs:
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_BUMP: ${{ github.event.inputs.bump }}
+          INPUT_REBUILD: ${{ github.event.inputs.rebuild }}
         run: |
           set -euo pipefail
           # All versioning rules live in scripts/next_version.py (see VERSIONING.md).
           ARGS=(--bump "${INPUT_BUMP:-auto}" --explain)
           if [ -n "${INPUT_VERSION:-}" ]; then ARGS+=(--version "$INPUT_VERSION"); fi
+          if [ "${INPUT_REBUILD:-false}" = "true" ]; then ARGS+=(--rebuild); fi
           VERSION="$(python3 scripts/next_version.py "${ARGS[@]}")"
           if [ -z "$VERSION" ]; then
             echo "::error::Could not resolve a version"
@@ -255,26 +262,34 @@ jobs:
           TAG="v${VERSION}"
           echo "Creating draft release $TAG in $REPO at commit $TARGET_SHA"
 
-          # Best-effort cleanup of any stale release / tag from a previous failed run.
-          # Failure here must NOT abort the job, so wrap each call in `|| true`.
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "Found existing release $TAG, deleting before recreate..."
-            gh release delete "$TAG" --repo "$REPO" --yes || true
+          # A release that is already PUBLISHED (e.g. re-running to add a missing
+          # platform) must stay published: do not delete/recreate it as a draft,
+          # just re-upload the assets below with --clobber.
+          IS_DRAFT="$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null || echo none)"
+          if [ "$IS_DRAFT" = "false" ]; then
+            echo "Release $TAG is already published: leaving it as is and only uploading assets."
+          else
+            # Best-effort cleanup of any stale release / tag from a previous failed run.
+            # Failure here must NOT abort the job, so wrap each call in `|| true`.
+            if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+              echo "Found existing release $TAG, deleting before recreate..."
+              gh release delete "$TAG" --repo "$REPO" --yes || true
+            fi
+            # Tag may exist independently of the release; delete if present.
+            gh api -X DELETE "repos/$REPO/git/refs/tags/$TAG" >/dev/null 2>&1 || true
+
+            # Generate release notes from .github/release-name.txt and .github/release-changelog.md
+            RELEASE_NAME="$(head -1 .github/release-name.txt | tr -d '\r\n')"
+            NOTES="$(node .github/scripts/generate-release-notes.js "$VERSION")"
+
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --title "Release v${VERSION} — ${RELEASE_NAME}" \
+              --draft \
+              --target "$TARGET_SHA" \
+              --notes "$NOTES"
+            echo "Created draft release $TAG."
           fi
-          # Tag may exist independently of the release; delete if present.
-          gh api -X DELETE "repos/$REPO/git/refs/tags/$TAG" >/dev/null 2>&1 || true
-
-          # Generate release notes from .github/release-name.txt and .github/release-changelog.md
-          RELEASE_NAME="$(head -1 .github/release-name.txt | tr -d '\r\n')"
-          NOTES="$(node .github/scripts/generate-release-notes.js "$VERSION")"
-
-          gh release create "$TAG" \
-            --repo "$REPO" \
-            --title "Release v${VERSION} — ${RELEASE_NAME}" \
-            --draft \
-            --target "$TARGET_SHA" \
-            --notes "$NOTES"
-          echo "Created draft release $TAG."
 
           # Upload artifacts. Each missing/empty dir is logged but not fatal.
           for DIR in \

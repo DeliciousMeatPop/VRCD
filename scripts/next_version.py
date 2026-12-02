@@ -6,6 +6,7 @@ Usage (run from anywhere inside the repo, on any OS):
     python scripts/next_version.py --bump minor     # force a bump level
     python scripts/next_version.py --version 2.1.1  # explicit version (validated)
     python scripts/next_version.py --explain        # also print the commits behind the decision
+    python scripts/next_version.py --rebuild        # redo the CURRENT version (failed build), no bump
 
 Prints only the version on stdout (so CI can capture it); reasoning goes to stderr.
 Exit code 1 means "no valid version" (nothing releasable, or an override broke the rules).
@@ -122,10 +123,26 @@ def main():
     ap.add_argument("--bump", choices=["auto", "major", "minor", "patch"], default="auto")
     ap.add_argument("--version", default="", help="explicit version; must be valid and >= what the rules compute")
     ap.add_argument("--explain", action="store_true")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="re-release the current version (latest tag or package.json, whichever is higher) without bumping")
     a = ap.parse_args()
 
     base, ref = last_release()
     print(f"Last release: {fmt(base)} ({ref or 'package.json'})", file=sys.stderr)
+
+    if a.rebuild:
+        pkg = parse(json.loads((REPO / "package.json").read_text(encoding="utf-8"))["version"])
+        current = max(base, pkg)
+        if a.version:
+            try:
+                wanted = parse(a.version.lstrip("v"))
+            except ValueError as e:
+                die(str(e))
+            if wanted != current:
+                die(f"--rebuild redoes the current version {fmt(current)}, not {fmt(wanted)}")
+        print(f"Rebuild: keeping current version {fmt(current)}", file=sys.stderr)
+        print(fmt(current))
+        return
 
     level, reasons = "none", []
     for subject, body in commits_since(ref):
