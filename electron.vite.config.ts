@@ -24,7 +24,15 @@ export default defineConfig(({ command }) => {
       define: {
         // Embedded obfuscated (see src/shared/keyObfuscation.ts) rather than as
         // a raw string so the packaged app doesn't contain the plaintext key.
-        'process.env.VRSRC_API_KEY_ENC': JSON.stringify(encodeApiKey(apiKey))
+        'process.env.VRSRC_API_KEY_ENC': JSON.stringify(encodeApiKey(apiKey)),
+        // Credentials for the mirror's short-lived key endpoint (<baseUri>/key).
+        // Optional: without them the build uses the legacy key above.
+        'process.env.VRSRC_CLIENT_ID_ENC': JSON.stringify(
+          encodeApiKey(process.env.VRSRC_CLIENT_ID ?? '')
+        ),
+        'process.env.VRSRC_BUILD_SECRET_ENC': JSON.stringify(
+          encodeApiKey(process.env.VRSRC_BUILD_SECRET ?? '')
+        )
       },
       resolve: {
         alias: {

@@ -4,6 +4,7 @@ import { execa, ExecaError } from 'execa'
 import crypto from 'crypto'
 import { QueueManager } from './queueManager'
 import { getApiKey, redactApiKey as redactKey } from '../apiKey'
+import { getMirrorApiKey, invalidateMirrorApiKey } from '../keyService'
 import dependencyService from '../dependencyService'
 import mirrorService from '../mirrorService'
 import settingsService from '../settingsService'
@@ -406,7 +407,9 @@ export class DownloadProcessor {
 
       // Pass the API key via env var (RCLONE_HEADER) rather than --header so
       // it never appears in process listings, logs, or ExecaError messages.
-      const apiKey = getApiKey()
+      const apiKey = !mirrorConfig
+        ? await getMirrorApiKey(this.vrpConfig.baseUri ?? '')
+        : getApiKey()
       const env = buildGameArchiveRcloneEnvironment(
         isResume,
         routing,
@@ -656,6 +659,10 @@ export class DownloadProcessor {
         errorMessage = String(error)
       }
       errorMessage = redactKey(errorMessage).substring(0, 500)
+
+      // A 403 can mean the short-lived key expired or was revoked: drop it so
+      // the next attempt (retry/resume) requests a fresh one.
+      if (/\b403\b|forbidden/i.test(errorMessage)) invalidateMirrorApiKey()
 
       // A skewed system clock makes every request 403 and the run die with a
       // bare "exit code 1". This is a user-fixable local problem, not a server

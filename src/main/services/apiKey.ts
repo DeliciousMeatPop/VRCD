@@ -10,8 +10,18 @@ export function getApiKey(): string {
   return cached
 }
 
+const extraSecrets = new Set<string>()
+
+/** Registers a runtime-issued key (see keyService.ts) so redactApiKey scrubs it too. */
+export function addRedactedSecret(secret: string): void {
+  if (secret) extraSecrets.add(secret)
+}
+
 /** Strips the API key out of arbitrary text before it's logged, uploaded, or displayed. */
 export function redactApiKey(s: string): string {
-  const k = getApiKey()
-  return k ? s.split(k).join('[REDACTED]') : s
+  let out = s
+  for (const k of [getApiKey(), ...extraSecrets]) {
+    if (k) out = out.split(k).join('[REDACTED]')
+  }
+  return out
 }
