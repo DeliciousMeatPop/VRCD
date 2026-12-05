@@ -614,5 +614,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.ivanovichgames.reactpro": {
+    "gameName": "ReactPRO",
+    "reports": [
+      {
+        "issue": 149,
+        "reporter": "verilucis",
+        "problem": "No trailer is shown but one exists",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=Kcn1givjaKk",
+        "reportedAt": "2026-12-05T17:16:41Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
