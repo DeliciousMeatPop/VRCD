@@ -23,6 +23,43 @@ jobs:
        github.event.action == 'edited')
     runs-on: ubuntu-latest
     steps:
+      # Bug reports filed through the Feature Request form get auto-labeled
+      # "enhancement" and would otherwise skip the log check entirely.
+      # If an "enhancement" reads like a bug, swap the label to "bug" so the
+      # log enforcement below applies to it.
+      - name: Reclassify bug reports filed as feature requests
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue  = context.payload.issue
+            const labels = issue.labels.map(l => l.name)
+            if (!labels.includes('enhancement') || labels.includes('bug')) return
+
+            const text = ((issue.title ?? '') + ' ' + (issue.body ?? ''))
+            const looksLikeBug = new RegExp(
+              '\\b(bug|crash(?:es|ed|ing)?|errors?|exceptions?|freez(?:e|es|ing)|frozen|stuck|broken|' +
+              "not working|doesn'?t work|won'?t (?:load|open|start|launch|connect)|" +
+              'fail(?:s|ed|ing|ure)?|loads? continuously|loading forever|infinite(?:ly)? loading|black screen)\\b',
+              'i'
+            ).test(text)
+            if (!looksLikeBug) return
+
+            const { owner, repo } = context.repo
+            try {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: 'enhancement' })
+            } catch { /* already removed */ }
+            await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: ['bug'] })
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: issue.number,
+              body: [
+                'This looks like a **bug report**, not a feature request, so it has been relabeled `bug`.',
+                'Bug reports need a log file. See the next message for how to attach one.',
+                '',
+                '---',
+                '*Automated message.*'
+              ].join('\n')
+            })
+
       - name: Ensure needs-logs label exists
         uses: actions/github-script@v7
         with:
@@ -47,7 +84,12 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const issue  = context.payload.issue
+            // Re-fetch: the event payload predates any relabeling done above
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.issue.number
+            })
             const body   = issue.body ?? ''
             const labels = issue.labels.map(l => l.name)
 
