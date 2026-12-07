@@ -40,6 +40,7 @@ import { gameDescriptionKey, toGameDescriptionRequest } from '@renderer/utils/ga
 const NEON = 'var(--vrcd-neon)'
 const PURPLE = 'var(--vrcd-purple)'
 const BG = '#030310'
+const TRAILER_HIDDEN_KEY_PREFIX = 'vrcyberdeck:hiddenTrailer:'
 const SURFACE_VARS = {
   '--colorNeutralBackground1': BG,
   '--colorNeutralBackground2': '#050520',
@@ -53,6 +54,14 @@ const SURFACE_VARS = {
   '--colorPaletteRedForeground1': '#ff5555',
   '--colorPaletteRedBackground2': 'rgba(255,50,50,0.12)'
 } as React.CSSProperties
+
+function readTrailerHidden(key: string | null): boolean {
+  try {
+    return key !== null && localStorage.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
 
 interface GameDetailsDialogProps {
   game: GameInfo | null
@@ -107,9 +116,31 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
   const [trailerUrl, setTrailerUrl] = useState<string | null>(null)
   const [loadingVideo, setLoadingVideo] = useState(false)
   const [trailerOpen, setTrailerOpen] = useState(false)
+  const [trailerPreference, setTrailerPreference] = useState<{
+    key: string
+    hidden: boolean
+    saveFailed: boolean
+  } | null>(null)
   const [errorDetailOpen, setErrorDetailOpen] = useState(false)
   const [loadingDescription, setLoadingDescription] = useState(false)
   const webviewRef = useRef<HTMLElement>(null)
+  const trailerPreferenceKey = game?.packageName
+    ? TRAILER_HIDDEN_KEY_PREFIX + game.packageName
+    : null
+  const currentTrailerPreference =
+    trailerPreference?.key === trailerPreferenceKey ? trailerPreference : null
+  const trailerHidden = currentTrailerPreference?.hidden ?? readTrailerHidden(trailerPreferenceKey)
+
+  const updateTrailerVisibility = (hidden: boolean): void => {
+    if (!trailerPreferenceKey) return
+    try {
+      if (hidden) localStorage.setItem(trailerPreferenceKey, 'true')
+      else localStorage.removeItem(trailerPreferenceKey)
+      setTrailerPreference({ key: trailerPreferenceKey, hidden, saveFailed: false })
+    } catch {
+      setTrailerPreference({ key: trailerPreferenceKey, hidden: trailerHidden, saveFailed: true })
+    }
+  }
 
   // The trailer is loaded as the actual youtube.com/watch page (not /embed/,
   // which gets rejected with error 152 for many trailers). On dom-ready we
@@ -193,11 +224,14 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
   }, [open, game, getNote])
 
   useEffect(() => {
+    setTrailerOpen(false)
+  }, [open, game])
+
+  useEffect(() => {
     let alive = true
-    if (open && game?.name) {
+    setTrailerUrl(null)
+    if (open && game?.name && !trailerHidden) {
       setLoadingVideo(true)
-      setTrailerUrl(null)
-      setTrailerOpen(false)
       getTrailerUrl(game.name, game.packageName)
         .then((url) => {
           if (alive && url) setTrailerUrl(url)
@@ -208,11 +242,13 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
         .finally(() => {
           if (alive) setLoadingVideo(false)
         })
+    } else {
+      setLoadingVideo(false)
     }
     return () => {
       alive = false
     }
-  }, [open, game, getTrailerUrl])
+  }, [open, game, getTrailerUrl, trailerHidden])
 
   const descriptionResult = game
     ? (descriptionSnapshot[gameDescriptionKey(game, 'en')] ?? null)
@@ -754,6 +790,7 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
           <div style={{ borderTop: '1px solid rgba(var(--vrcd-neon-raw),0.12)', paddingTop: 12 }}>
             <button
               onClick={() => setTrailerOpen(!trailerOpen)}
+              aria-expanded={trailerOpen}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -773,7 +810,7 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
               <span style={{ fontSize: 10 }}>{trailerOpen ? '▼' : '▶'}</span>
               <span>TRAILER</span>
               {loadingVideo && <Spinner size="tiny" style={{ marginLeft: 4 }} />}
-              {!trailerUrl && !loadingVideo && (
+              {(trailerHidden || (!trailerUrl && !loadingVideo)) && (
                 <span
                   style={{
                     marginLeft: 'auto',
@@ -781,12 +818,12 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                     color: 'rgba(var(--vrcd-neon-raw),0.35)'
                   }}
                 >
-                  no trailer found
+                  {trailerHidden ? 'hidden' : 'no trailer found'}
                 </span>
               )}
             </button>
 
-            {trailerOpen && trailerUrl && (
+            {trailerOpen && !trailerHidden && trailerUrl && (
               <div
                 style={{
                   position: 'relative',
@@ -835,7 +872,7 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                 )}
               </div>
             )}
-            {trailerOpen && !trailerUrl && !loadingVideo && (
+            {trailerOpen && (trailerHidden || (!trailerUrl && !loadingVideo)) && (
               <p
                 style={{
                   color: 'rgba(var(--vrcd-neon-raw),0.4)',
@@ -844,10 +881,10 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                   margin: '8px 0 0'
                 }}
               >
-                No trailer available.
+                {trailerHidden ? 'Trailer hidden on this device.' : 'No trailer available.'}
               </p>
             )}
-            {trailerOpen && !loadingVideo && game.packageName && (
+            {trailerOpen && !trailerHidden && !loadingVideo && game.packageName && (
               <a
                 href={buildTrailerReportUrl({
                   gameName: game.name,
@@ -869,6 +906,19 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                   ? 'Wrong trailer? Report it or suggest a better one →'
                   : 'Know a trailer? Suggest one →'}
               </a>
+            )}
+            {trailerOpen && trailerPreferenceKey && (trailerHidden || trailerUrl) && (
+              <Button
+                appearance="subtle"
+                size="small"
+                style={{ marginTop: 4, marginLeft: trailerHidden ? 0 : 8 }}
+                onClick={() => updateTrailerVisibility(!trailerHidden)}
+              >
+                {trailerHidden ? 'Show trailer' : 'Hide trailer'}
+              </Button>
+            )}
+            {trailerOpen && currentTrailerPreference?.saveFailed && (
+              <p role="alert">Could not save the trailer preference on this device.</p>
             )}
           </div>
 
