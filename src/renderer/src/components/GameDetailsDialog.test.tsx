@@ -67,7 +67,7 @@ describe('GameDetailsDialog trailer visibility', () => {
     const user = userEvent.setup()
     const first = render(gameDetails(reactPro))
     await user.click(screen.getByRole('button', { name: /TRAILER/ }))
-    await user.click(await screen.findByRole('button', { name: 'Hide trailer' }))
+    await user.click(await screen.findByRole('button', { name: 'Wrong trailer' }))
     const dialog = screen.getByRole('dialog')
     expect(dialog.querySelector('webview')).toBeNull()
     expect(within(dialog).getByText('Trailer hidden on this device.')).toBeTruthy()
@@ -76,8 +76,8 @@ describe('GameDetailsDialog trailer visibility', () => {
     const second = render(gameDetails(reactPro))
     await user.click(screen.getByRole('button', { name: /TRAILER/ }))
     expect(getTrailerUrl).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByRole('button', { name: 'Show trailer' }))
-    expect(await screen.findByRole('button', { name: 'Hide trailer' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Restore trailer' }))
+    expect(await screen.findByRole('button', { name: 'Wrong trailer' })).toBeTruthy()
     expect(screen.getByRole('dialog').querySelector('webview')?.getAttribute('src')).toBe(
       'https://www.youtube.com/watch?v=LQLIFmb74N0'
     )
@@ -85,17 +85,17 @@ describe('GameDetailsDialog trailer visibility', () => {
 
     render(gameDetails(reactPro))
     await user.click(screen.getByRole('button', { name: /TRAILER/ }))
-    expect(await screen.findByRole('button', { name: 'Hide trailer' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Wrong trailer' })).toBeTruthy()
   })
 
   it('keeps the trailer visible for a different package', async () => {
     const user = userEvent.setup()
     const { rerender } = render(gameDetails(reactPro))
     await user.click(screen.getByRole('button', { name: /TRAILER/ }))
-    await user.click(await screen.findByRole('button', { name: 'Hide trailer' }))
+    await user.click(await screen.findByRole('button', { name: 'Wrong trailer' }))
 
     rerender(gameDetails({ ...reactPro, name: 'Other game', packageName: 'com.other.game' }))
     await user.click(screen.getByRole('button', { name: /TRAILER/ }))
-    expect(await screen.findByRole('button', { name: 'Hide trailer' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Wrong trailer' })).toBeTruthy()
   })
 })

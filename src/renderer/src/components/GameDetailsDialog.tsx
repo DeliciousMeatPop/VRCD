@@ -903,7 +903,7 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                 }}
               >
                 {trailerUrl
-                  ? 'Wrong trailer? Report it or suggest a better one →'
+                  ? 'Report trailer or suggest a better one →'
                   : 'Know a trailer? Suggest one →'}
               </a>
             )}
@@ -911,10 +911,11 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
               <Button
                 appearance="subtle"
                 size="small"
+                title={trailerHidden ? undefined : 'Hide this trailer on this device'}
                 style={{ marginTop: 4, marginLeft: trailerHidden ? 0 : 8 }}
                 onClick={() => updateTrailerVisibility(!trailerHidden)}
               >
-                {trailerHidden ? 'Show trailer' : 'Hide trailer'}
+                {trailerHidden ? 'Restore trailer' : 'Wrong trailer'}
               </Button>
             )}
             {trailerOpen && currentTrailerPreference?.saveFailed && (
