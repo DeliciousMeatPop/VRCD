@@ -16,6 +16,8 @@ const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 const YT_SEARCH_URL = 'https://www.youtube.com/results'
+// Channel IDs verified against the publisher's own site and YouTube channel.
+const PUBLISHER_CHANNELS = new Map([['com.ivanovichgames.reactpro', 'UCzoFuBzJBimOyoOrzXhBmaA']])
 const CACHE_VERSION = 4
 const YOUTUBE_TTL = 30 * 24 * 60 * 60_000
 const MISS_TTL = 24 * 60 * 60_000
@@ -484,7 +486,11 @@ export class MetaStoreService {
           failed = true
           continue
         }
-        const selection = parseYoutubeTrailerSearch(response.data, gameName)
+        const selection = parseYoutubeTrailerSearch(
+          response.data,
+          gameName,
+          PUBLISHER_CHANNELS.get(packageName ?? '')
+        )
         if (selection.status === 'malformed') {
           failed = true
           continue

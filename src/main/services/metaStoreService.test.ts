@@ -19,7 +19,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })))
 })
 
-const youtubeSearchPage = (title?: string, videoId = 'trailer0001'): string =>
+const youtubeSearchPage = (title?: string, videoId = 'trailer0001', channelId?: string): string =>
   `<script>var ytInitialData = ${JSON.stringify({
     contents: {
       twoColumnSearchResultsRenderer: {
@@ -29,7 +29,19 @@ const youtubeSearchPage = (title?: string, videoId = 'trailer0001'): string =>
               {
                 itemSectionRenderer: {
                   contents: title
-                    ? [{ videoRenderer: { videoId, title: { simpleText: title } } }]
+                    ? [
+                        {
+                          videoRenderer: {
+                            videoId,
+                            title: { simpleText: title },
+                            ownerText: {
+                              runs: [
+                                { navigationEndpoint: { browseEndpoint: { browseId: channelId } } }
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     : []
                 }
               }
@@ -41,6 +53,40 @@ const youtubeSearchPage = (title?: string, videoId = 'trailer0001'): string =>
   })};</script>`
 
 describe('MetaStoreService', () => {
+  it('finds ReactPRO when its verified publisher uses a descriptive video title', async () => {
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => ({
+        data: youtubeSearchPage(
+          'ReactPRO - Take your reflexes to the next level with Mixted Reality',
+          'LQLIFmb74N0',
+          'UCzoFuBzJBimOyoOrzXhBmaA'
+        )
+      })
+    })
+
+    await expect(service.getTrailerUrl('ReactPRO', 'com.ivanovichgames.reactpro')).resolves.toBe(
+      'https://www.youtube.com/watch?v=LQLIFmb74N0'
+    )
+    await expect(service.getTrailerUrl('ReactPRO', 'com.other.reactpro')).resolves.toBeNull()
+  })
+
+  it.each([
+    ['ReactPRO - Gameplay Preview', 'UCxxxxxxxxxxxxxxxxxxxxxx'],
+    ['ReactPRO 2 - Gameplay Preview', 'UCzoFuBzJBimOyoOrzXhBmaA']
+  ])('does not use the publisher rule for %s from %s', async (title, channelId) => {
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => ({ data: youtubeSearchPage(title, 'trailer0001', channelId) })
+    })
+
+    await expect(
+      service.getTrailerUrl('ReactPRO', 'com.ivanovichgames.reactpro')
+    ).resolves.toBeNull()
+  })
+
   it('does not resolve empty or generic headset names', async () => {
     let lookups = 0
     const service = new MetaStoreService({

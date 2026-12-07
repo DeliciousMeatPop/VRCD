@@ -5,6 +5,10 @@ export interface YoutubeTrailerCandidate {
   title: string
 }
 
+interface YoutubeVideo extends YoutubeTrailerCandidate {
+  channelId: string | undefined
+}
+
 type JsonRecord = Record<string, unknown>
 
 const record = (value: unknown): JsonRecord =>
@@ -90,13 +94,13 @@ function rendererTitle(renderer: JsonRecord): string {
     .trim()
 }
 
-function regularVideoCandidates(data: JsonRecord): YoutubeTrailerCandidate[] | null {
+function regularVideoCandidates(data: JsonRecord): YoutubeVideo[] | null {
   const search = record(record(data.contents).twoColumnSearchResultsRenderer)
   const primary = record(search.primaryContents)
   const sectionContents = record(primary.sectionListRenderer).contents
   if (!Array.isArray(sectionContents)) return null
   const sections = sectionContents
-  const candidates: YoutubeTrailerCandidate[] = []
+  const candidates: YoutubeVideo[] = []
   const seen = new Set<string>()
 
   for (const section of sections) {
@@ -106,7 +110,13 @@ function regularVideoCandidates(data: JsonRecord): YoutubeTrailerCandidate[] | n
       const title = rendererTitle(renderer)
       if (/^[\w-]{11}$/.test(videoId) && title && !seen.has(videoId)) {
         seen.add(videoId)
-        candidates.push({ videoId, title })
+        const owner = record(list(record(renderer.ownerText).runs)[0])
+        const channelId = record(record(owner.navigationEndpoint).browseEndpoint).browseId
+        candidates.push({
+          videoId,
+          title,
+          channelId: typeof channelId === 'string' ? channelId : undefined
+        })
       }
     }
   }
@@ -157,11 +167,35 @@ export interface YoutubeTrailerSearch {
   candidate: YoutubeTrailerCandidate | null
 }
 
-export function parseYoutubeTrailerSearch(html: string, gameName: string): YoutubeTrailerSearch {
+export function parseYoutubeTrailerSearch(
+  html: string,
+  gameName: string,
+  publisherChannelId?: string
+): YoutubeTrailerSearch {
   const data = extractInitialData(html)
   if (!data) return { status: 'malformed', candidate: null }
   const candidates = regularVideoCandidates(data)
   if (!candidates) return { status: 'malformed', candidate: null }
-  const matches = candidates.filter((candidate) => identifiesGame(gameName, candidate.title))
-  return { status: 'valid', candidate: matches.length === 1 ? matches[0] : null }
+  const exactMatches = candidates.filter((candidate) => identifiesGame(gameName, candidate.title))
+  const publisherMatches =
+    isSpecificGameTitle(gameName) && publisherChannelId
+      ? candidates.filter(
+          ({ channelId, title }) =>
+            channelId === publisherChannelId &&
+            (identifiesGame(gameName, title) ||
+              [...title.matchAll(/[:|–—]|\s+-\s+/g)].some(({ index }) =>
+                titlesMatch(gameName, title.slice(0, index))
+              ))
+        )
+      : []
+  const match =
+    publisherMatches.length === 1
+      ? publisherMatches[0]
+      : exactMatches.length === 1
+        ? exactMatches[0]
+        : undefined
+  return {
+    status: 'valid',
+    candidate: match ? { videoId: match.videoId, title: match.title } : null
+  }
 }
