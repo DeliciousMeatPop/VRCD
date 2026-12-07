@@ -3,7 +3,11 @@ import { promises as fs } from 'fs'
 import { dirname, join } from 'path'
 import axios, { type AxiosRequestConfig } from 'axios'
 import { normalizeGameTitle, titlesMatch } from './gameDescription/descriptionText'
-import { isSpecificGameTitle, parseYoutubeTrailerSearch } from './gameMetadata/trailerCandidates'
+import {
+  findFuzzyYoutubeTrailerIds,
+  isSpecificGameTitle,
+  parseYoutubeTrailerSearch
+} from './gameMetadata/trailerCandidates'
 import {
   playableStoreVideo,
   signedUrlExpiry,
@@ -468,6 +472,8 @@ export class MetaStoreService {
         ]
       : []
 
+    const fuzzyIds = new Set<string>()
+    let fuzzyBlocked = false
     for (const query of queries) {
       try {
         const response = await this.get(YT_SEARCH_URL, {
@@ -500,6 +506,11 @@ export class MetaStoreService {
           )
           return trailerUrl
         }
+        if (!failed && !fuzzyBlocked) {
+          const ids = findFuzzyYoutubeTrailerIds(response.data, gameName)
+          if (ids === null) fuzzyBlocked = true
+          else ids.forEach((id) => fuzzyIds.add(id))
+        }
       } catch (error) {
         failed = true
         console.warn(`[MetaStoreService] YouTube search failed for "${query}":`, error)
@@ -507,6 +518,12 @@ export class MetaStoreService {
     }
 
     if (!failed) {
+      if (!fuzzyBlocked && fuzzyIds.size === 1) {
+        const [id] = fuzzyIds
+        const trailerUrl = youtubeWatchUrl(id)
+        await this.remember(key, requestedTitle, trailerUrl, 'youtube', this.clock() + MISS_TTL)
+        return trailerUrl
+      }
       await this.remember(key, requestedTitle, null, 'miss', this.clock() + MISS_TTL)
     }
     return null

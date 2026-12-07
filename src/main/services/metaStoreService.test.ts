@@ -325,6 +325,69 @@ describe('MetaStoreService', () => {
     expect(storeRequests).toBe(2)
   })
 
+  it('uses a single trailer with a one-edit title only after exact searches miss', async () => {
+    let requests = 0
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => {
+        requests += 1
+        return { data: youtubeSearchPage('Breachres - Official Trailer', 'fuzzy000001') }
+      }
+    })
+
+    await expect(service.getTrailerUrl('Breachers', 'com.breachers')).resolves.toBe(
+      'https://www.youtube.com/watch?v=fuzzy000001'
+    )
+    expect(requests).toBe(4)
+  })
+
+  it('uses the exact trailer even when a fuzzy result appeared in an earlier search', async () => {
+    let requests = 0
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => ({
+        data:
+          requests++ === 0
+            ? youtubeSearchPage('Breachres - Official Trailer', 'fuzzy000001')
+            : youtubeSearchPage('Breachers - Official Trailer', 'exact000001')
+      })
+    })
+
+    await expect(service.getTrailerUrl('Breachers', 'com.breachers')).resolves.toContain(
+      'exact000001'
+    )
+  })
+
+  it('rejects competing fuzzy matches across search queries', async () => {
+    let requests = 0
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => ({
+        data: youtubeSearchPage('Breachres - Official Trailer', `fuzzy00000${++requests}`)
+      })
+    })
+
+    await expect(service.getTrailerUrl('Breachers', 'com.breachers')).resolves.toBeNull()
+  })
+
+  it.each([
+    ['Arizona Sunshine II', 'Arizona Sunshine III - Official Trailer'],
+    ['Arizona Sunshine 2', 'Arizona Sunshine 3 - Official Trailer'],
+    ['Supergame2', 'Supergame3 - Official Trailer'],
+    ['Breachers', 'Breachres - Gameplay']
+  ])('does not use fuzzy title matching for %s and %s', async (game, title) => {
+    const service = new MetaStoreService({
+      dataDir: await temporaryDataDir(),
+      storeLookup: async () => null,
+      get: async () => ({ data: youtubeSearchPage(title, 'fuzzy000001') })
+    })
+
+    await expect(service.getTrailerUrl(game, 'com.unknown')).resolves.toBeNull()
+  })
+
   it('caches confident misses for 24 hours', async () => {
     let now = 1_800_000_000_000
     let requests = 0
