@@ -145,6 +145,60 @@ function identifiesGame(gameName: string, candidateTitle: string): boolean {
   return false
 }
 
+function isOneEditAway(first: string, second: string): boolean {
+  const firstChars = Array.from(first)
+  const secondChars = Array.from(second)
+  const [shorter, longer] =
+    firstChars.length <= secondChars.length ? [firstChars, secondChars] : [secondChars, firstChars]
+  if (longer.length - shorter.length > 1) return false
+  const mismatch = longer.findIndex((char, index) => char !== shorter[index])
+  if (mismatch === -1) return false
+
+  const remainder = longer.slice(mismatch + 1).join('')
+  if (shorter.length < longer.length) return shorter.slice(mismatch).join('') === remainder
+  return (
+    shorter.slice(mismatch + 1).join('') === remainder ||
+    (shorter[mismatch] === longer[mismatch + 1] &&
+      shorter[mismatch + 1] === longer[mismatch] &&
+      shorter.slice(mismatch + 2).join('') === longer.slice(mismatch + 2).join(''))
+  )
+}
+
+const romanNumeral = /^(?:i{1,3}|iv|vi{0,3}|ix|xi{0,3})$/
+const editionMarkers = (tokens: string[]): string =>
+  tokens
+    .flatMap((token) => (romanNumeral.test(token) ? [token] : (token.match(/\p{Nd}+/gu) ?? [])))
+    .join(' ')
+
+export function findFuzzyYoutubeTrailerIds(html: string, gameName: string): string[] | null {
+  const gameTitle = normalizeGameTitle(gameName)
+  if (!isSpecificGameTitle(gameName) || gameTitle.replace(/ /g, '').length < 6) return []
+
+  const initialData = extractInitialData(html)
+  const candidates = initialData && regularVideoCandidates(initialData)
+  // Leave ambiguous exact matches for manual review.
+  if (!candidates || candidates.some(({ title }) => identifiesGame(gameName, title))) return null
+
+  const gameTokens = gameTitle.split(' ')
+  const gameEdition = editionMarkers(gameTokens)
+  const ids: string[] = []
+  for (const { title, videoId } of candidates) {
+    const tokens = normalizeGameTitle(title).split(' ')
+    for (let start = 0; start <= tokens.length - gameTokens.length; start += 1) {
+      const end = start + gameTokens.length
+      const remainder = [...tokens.slice(0, start), ...tokens.slice(end)]
+      if (!remainder.includes('trailer') || !allowedRemainder(remainder)) continue
+      const candidateTokens = tokens.slice(start, end)
+      if (editionMarkers(candidateTokens) !== gameEdition) continue
+      if (isOneEditAway(gameTitle, candidateTokens.join(' '))) {
+        ids.push(videoId)
+        break
+      }
+    }
+  }
+  return ids
+}
+
 export function selectYoutubeTrailerCandidate(
   html: string,
   gameName: string
