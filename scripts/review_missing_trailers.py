@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Go through games with no trailer, one at a time, and save the ones you pick.
+"""Review missing or reported trailers and save the ones you pick.
 
 Reads the report written by CyberDeck's Settings > Find missing trailers scan
 (trailer-scan-report.json) or by list_missing_trailers.py (missing-trailers.json).
@@ -8,7 +8,10 @@ link of the right video. Every answer is saved straight away to
 data/trailer-overrides.json (created if it doesn't exist), so you can quit any
 time and pick up where you left off.
 
+Use --community-reports to review the suggestions collected from GitHub.
+
 At each prompt:
+    <number>        preview a reported link and confirm before saving
     <YouTube link>  save it as this game's trailer
     Enter or s      skip for now (asked again next run)
     x               never ask about this game again
@@ -19,6 +22,7 @@ At each prompt:
 Usage:
     python scripts/review_missing_trailers.py
     python scripts/review_missing_trailers.py --report path/to/report.json
+    python scripts/review_missing_trailers.py --community-reports [path/to/trailer-reports.json]
     python scripts/review_missing_trailers.py --overrides path/to/trailer-overrides.json
 """
 import argparse
@@ -32,6 +36,7 @@ import webbrowser
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_DIR = SCRIPT_DIR.parent / "data"
 APP_FOLDER = "vr-cyberdeck"
 REPORT_NAMES = ("trailer-scan-report.json", "missing-trailers.json")
 IGNORED_FILE = SCRIPT_DIR / "trailer-review-ignored.json"
@@ -95,16 +100,46 @@ def youtube_id(text):
     return None
 
 
-def video_title(video_id):
-    """Best-effort title lookup so you can see what you pasted. Never required."""
+def watch_url(video_id):
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def video_label(video_id):
+    """Show the YouTube title and uploader when metadata is available."""
     url = "https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(
-        f"https://www.youtube.com/watch?v={video_id}", safe=""
+        watch_url(video_id), safe=""
     )
     try:
         with urllib.request.urlopen(url, timeout=8) as response:
-            return json.load(response).get("title")
-    except Exception:
+            metadata = json.load(response)
+            fields = (metadata.get("title"), metadata.get("author_name"))
+            return " by ".join(printable(value) for value in fields if value)
+    except (OSError, ValueError, AttributeError, TypeError):
         return None
+
+
+def printable(value):
+    return "".join(character for character in value if character.isprintable())
+
+
+def pending_reports(reports, overrides, package):
+    if package not in overrides:
+        return reports
+    current = overrides[package]
+    return [
+        report for report in reports
+        if current is not None and report.get("currentTrailer") == current
+        and report.get("suggestedTrailer") != current
+    ]
+
+
+def suggested_videos(reports):
+    suggestions = {}
+    for report in reports:
+        video_id = youtube_id(report.get("suggestedTrailer") or "")
+        if video_id:
+            suggestions.setdefault(video_id, []).append(report["issue"])
+    return suggestions
 
 
 def search_url(game_name):
@@ -114,41 +149,59 @@ def search_url(game_name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--report", help="scan report to read (auto-detected by default)")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--report", help="scan report to read (auto-detected by default)")
+    inputs.add_argument(
+        "--community-reports",
+        nargs="?",
+        const=DATA_DIR / "trailer-reports.json",
+        type=Path,
+        help="review reported trailers (defaults to data/trailer-reports.json)",
+    )
     parser.add_argument(
         "--overrides",
-        default=str(SCRIPT_DIR.parent / "data" / "trailer-overrides.json"),
+        default=str(DATA_DIR / "trailer-overrides.json"),
         help="trailer-overrides.json to add to (default: the repo's data folder)",
     )
     args = parser.parse_args()
 
-    report_path = find_report(args.report)
+    report_path = args.community_reports or find_report(args.report)
     report = load_json(report_path, {})
-    games = report.get("noTrailerFound", {})
+    games = report if args.community_reports else report.get("noTrailerFound", {})
     if not games:
-        sys.exit(f"No games listed under 'noTrailerFound' in {report_path}")
+        sys.exit(f"No games to review in {report_path}")
 
     overrides_path = Path(args.overrides)
     overrides = load_json(overrides_path, {})
     ignored = set(load_json(IGNORED_FILE, []))
 
-    todo = [
-        (package, info.get("gameName") or package)
-        for package, info in games.items()
-        if package not in overrides and package not in ignored
-    ]
-    todo.sort(key=lambda item: item[1].lower())
+    todo = []
+    for package, info in games.items():
+        if package in ignored:
+            continue
+        reports = pending_reports(info.get("reports", []), overrides, package)
+        needs_review = bool(reports) if args.community_reports else package not in overrides
+        if needs_review:
+            todo.append((package, printable(info.get("gameName") or package), reports))
+    if not args.community_reports:
+        todo.sort(key=lambda item: item[1].lower())
     print(f"Report: {report_path}")
     print(f"Saving to: {overrides_path}")
     print(f"{len(todo)} game(s) to go through ({len(games) - len(todo)} already handled).\n")
 
     saved = 0
-    for index, (package, name) in enumerate(todo, start=1):
+    for index, (package, name, reports) in enumerate(todo, start=1):
         print(f"[{index}/{len(todo)}] {name}  ({package})")
-        webbrowser.open(search_url(name))
+        suggestions = suggested_videos(reports)
+        for number, (video_id, issues) in enumerate(suggestions.items(), start=1):
+            labels = ", ".join(f"#{issue}" for issue in issues)
+            print(f"  {number}. {watch_url(video_id)} ({labels})")
+        if not suggestions:
+            webbrowser.open(search_url(name))
         while True:
             try:
-                answer = input("  link / Enter=skip / x=never / n=no trailer / o=reopen / q=quit > ")
+                choices = "number=preview / " if suggestions else ""
+                answer = input(f"  {choices}link / Enter=skip / x=never / n=no trailer / o=search / q=quit > ")
             except (EOFError, KeyboardInterrupt):
                 answer = "q"
             answer = answer.strip()
@@ -173,15 +226,26 @@ def main():
                 saved += 1
                 print("  Saved: no trailer.")
                 break
-            video_id = youtube_id(answer)
-            if not video_id:
-                print("  That doesn't look like a YouTube link. Try again, or Enter to skip.")
-                continue
-            title = video_title(video_id)
-            overrides[package] = f"https://www.youtube.com/watch?v={video_id}"
+            if re.fullmatch(r"[0-9]{1,6}", answer) and 1 <= int(answer) <= len(suggestions):
+                video_id = list(suggestions)[int(answer) - 1]
+                label = video_label(video_id)
+                print(f"  {label or 'YouTube title and uploader unavailable.'}")
+                webbrowser.open(watch_url(video_id))
+                try:
+                    if input("  Save this trailer? [y/N] ").strip().lower() != "y":
+                        continue
+                except (EOFError, KeyboardInterrupt):
+                    return
+            else:
+                video_id = youtube_id(answer)
+                if not video_id:
+                    print("  Enter a YouTube link, a suggestion number, or Enter to skip.")
+                    continue
+                label = video_label(video_id)
+            overrides[package] = watch_url(video_id)
             save_json(overrides_path, overrides)
             saved += 1
-            print(f"  Saved{': ' + title if title else '.'}")
+            print(f"  Saved{': ' + label if label else '.'}")
             break
 
     print(f"\nAll done. Saved {saved} this session.")
