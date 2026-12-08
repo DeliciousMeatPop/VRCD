@@ -58,6 +58,10 @@ export interface IPCChannels {
   'adb:get-device-ip': DefineChannel<[serial: string], string | null>
   'adb:get-installed-packages': DefineChannel<[serial: string], PackageInfo[]>
   'adb:uninstallPackage': DefineChannel<[serial: string, packageName: string], boolean>
+  'adb:pullPackage': DefineChannel<
+    [serial: string, packageName: string],
+    { path: string; apkCount: number; obbFileCount: number } | null
+  >
   'adb:deleteGameFiles': DefineChannel<
     [releaseName: string],
     { deleted: boolean; path: string; error?: string }

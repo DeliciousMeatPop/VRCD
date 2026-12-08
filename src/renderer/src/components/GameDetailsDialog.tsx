@@ -23,7 +23,8 @@ import {
   CheckmarkCircleRegular,
   StarFilled,
   StarRegular,
-  BroomRegular as UninstallIcon
+  BroomRegular as UninstallIcon,
+  ArrowExportUpRegular as PullIcon
 } from '@fluentui/react-icons'
 import placeholderImage from '../assets/images/game-placeholder.png'
 import { useGames } from '@renderer/hooks/useGames'
@@ -64,6 +65,7 @@ interface GameDetailsDialogProps {
   >
   onInstall: (game: GameInfo) => void
   onUninstall: (game: GameInfo) => Promise<void>
+  onPullToPc: (game: GameInfo) => Promise<void>
   onReinstall: (game: GameInfo) => Promise<void>
   onUpdate: (game: GameInfo) => Promise<void>
   onRetry: (game: GameInfo) => void
@@ -86,6 +88,7 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
   downloadStatusMap,
   onInstall,
   onUninstall,
+  onPullToPc,
   onReinstall,
   onUpdate,
   onRetry,
@@ -370,6 +373,14 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
                 Update
               </Button>
             )}
+            <Button
+              appearance="secondary"
+              icon={<PullIcon />}
+              onClick={() => onPullToPc(g)}
+              disabled={!isConnected || isBusy}
+            >
+              Pull to PC
+            </Button>
             {!noSideload && (
               <Button
                 appearance="secondary"
@@ -403,6 +414,14 @@ const GameDetailsDialog: React.FC<GameDetailsDialogProps> = ({
               Reinstall
             </Button>
           )}
+          <Button
+            appearance="secondary"
+            icon={<PullIcon />}
+            onClick={() => onPullToPc(g)}
+            disabled={!isConnected || isBusy}
+          >
+            Pull to PC
+          </Button>
           {!noSideload && (
             <Button
               appearance="secondary"

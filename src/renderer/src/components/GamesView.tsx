@@ -1316,6 +1316,26 @@ const GamesView: React.FC<GamesViewProps> = ({ onBackToDevices, onTransfers, onS
     setPendingUninstall(game)
   }
 
+  const handlePullToPc = async (game: GameInfo): Promise<void> => {
+    if (!game || !game.packageName || !selectedDevice) {
+      window.alert('Cannot pull app: Essential information is missing.')
+      return
+    }
+    setIsLoading(true)
+    try {
+      const result = await window.api.adb.pullPackage(selectedDevice, game.packageName)
+      if (result) {
+        const obbNote = result.obbFileCount > 0 ? ` and ${result.obbFileCount} OBB file(s)` : ''
+        window.alert(`Saved ${result.apkCount} APK file(s)${obbNote} to:\n${result.path}`)
+      }
+    } catch (error) {
+      console.error(`Pull to PC: Error for ${game.name}:`, error)
+      window.alert(`Could not copy ${game.name} to your PC. Please check logs.`)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const handleReinstall = async (game: GameInfo): Promise<void> => {
     if (!game || !game.packageName || !game.releaseName || !selectedDevice) {
       console.error(
@@ -3581,6 +3601,7 @@ const GamesView: React.FC<GamesViewProps> = ({ onBackToDevices, onTransfers, onS
           downloadStatusMap={downloadStatusMap}
           onInstall={handleInstall}
           onUninstall={handleUninstall}
+          onPullToPc={handlePullToPc}
           onReinstall={handleReinstall}
           onUpdate={handleUpdate}
           onRetry={handleRetry}
@@ -3703,6 +3724,14 @@ const GamesView: React.FC<GamesViewProps> = ({ onBackToDevices, onTransfers, onS
                       }}
                     >
                       ⟳ Reinstall
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      onClick={() => {
+                        void handlePullToPc(contextMenu.game)
+                        setContextMenu(null)
+                      }}
+                    >
+                      ⇪ Pull to PC
                     </ContextMenuItem>
                     <ContextMenuItem
                       danger

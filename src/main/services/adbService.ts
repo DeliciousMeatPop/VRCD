@@ -8,6 +8,7 @@ import settingsService from './settingsService'
 import fs, { Dirent } from 'fs'
 import { promises as fsPromises } from 'fs'
 import path from 'path'
+import os from 'os'
 import ping from 'pingman'
 import { AdbAPI, DeviceInfo, PackageInfo, ServiceStatus } from '@shared/types'
 import { typedWebContentsSend } from '@shared/ipc-utils'
@@ -1099,6 +1100,62 @@ class AdbService extends EventEmitter implements AdbAPI {
       `[ADB Service] pullDirectory: pulled ${fileCount} file(s), ${totalBytes} bytes from ${normRemote}`
     )
     return { fileCount, totalBytes, skipped }
+  }
+
+  /**
+   * Copies an installed app off the headset into `<destDir>/<packageName>/`.
+   * Pulls every APK reported by `pm path` (split APKs included, so the result
+   * can be reinstalled with `adb install-multiple`) plus the OBB folder when
+   * one exists. All paths are built with path.join, so it behaves the same on
+   * Windows, macOS and Linux.
+   */
+  async pullPackage(
+    serial: string,
+    packageName: string,
+    destDir: string = path.join(os.homedir(), 'Downloads', 'VRCD')
+  ): Promise<{ path: string; apkCount: number; obbFileCount: number }> {
+    if (!this.client) {
+      throw new Error('[ADB Service] adb service not initialized!')
+    }
+    // Package names are dotted identifiers; refuse anything else so the value
+    // can never smuggle shell syntax into the commands below.
+    if (!/^[A-Za-z0-9._]+$/.test(packageName)) {
+      throw new Error(`Invalid package name: ${packageName}`)
+    }
+
+    const pathOutput = await this.runShellCommand(serial, `pm path ${packageName}`)
+    const apkPaths = (pathOutput ?? '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('package:'))
+      .map((l) => l.slice('package:'.length))
+    if (apkPaths.length === 0) {
+      throw new Error(`Could not find an installed APK for ${packageName}`)
+    }
+
+    const packageDir = path.join(destDir, packageName)
+    await fsPromises.mkdir(packageDir, { recursive: true })
+
+    for (const remoteApk of apkPaths) {
+      const localApk = path.join(packageDir, path.posix.basename(remoteApk))
+      await this.pullFile(serial, remoteApk, localApk)
+    }
+
+    let obbFileCount = 0
+    const obbRemote = `/sdcard/Android/obb/${packageName}`
+    if (await this.remotePathExists(serial, obbRemote)) {
+      const result = await this.pullDirectory(
+        serial,
+        obbRemote,
+        path.join(packageDir, 'obb', packageName)
+      )
+      obbFileCount = result.fileCount
+    }
+
+    console.log(
+      `[ADB Service] pullPackage: ${packageName} -> ${packageDir} (${apkPaths.length} APK, ${obbFileCount} OBB file(s))`
+    )
+    return { path: packageDir, apkCount: apkPaths.length, obbFileCount }
   }
 
   // ── Private internal app data via run-as (save-backup profiles) ───────────────
