@@ -106,8 +106,16 @@ export function friendlyRcloneError(
   if (/\b404\b|not found|directory not found/i.test(s)) {
     return 'meta.7z was not found on the server. Check the Base URI.'
   }
-  if (/certificate|x509|tls/i.test(s)) {
-    return 'A TLS/certificate error occurred while connecting to the server.'
+  if (/certificate|x509|tls|ssl/i.test(s)) {
+    // "first record does not look like a TLS handshake" / WRONG_VERSION_NUMBER
+    // means the server side of the connection answered with plain HTTP or a
+    // block page, i.e. something on the user's network is intercepting it.
+    return (
+      'A TLS/certificate error occurred while connecting to the server. ' +
+      'This is almost always your network blocking or intercepting the connection ' +
+      '(ISP, DNS, router filter, or antivirus HTTPS scanning). ' +
+      'Try a VPN, switch DNS to 1.1.1.1, or turn off HTTPS scanning in your antivirus.'
+    )
   }
   return `Download failed (rclone exit code ${exitCode ?? 'unknown'}).`
 }

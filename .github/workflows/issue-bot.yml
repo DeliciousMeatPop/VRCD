@@ -23,6 +23,43 @@ jobs:
        github.event.action == 'edited')
     runs-on: ubuntu-latest
     steps:
+      # Bug reports filed through the Feature Request form get auto-labeled
+      # "enhancement" and would otherwise skip the log check entirely.
+      # If an "enhancement" reads like a bug, swap the label to "bug" so the
+      # log enforcement below applies to it.
+      - name: Reclassify bug reports filed as feature requests
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue  = context.payload.issue
+            const labels = issue.labels.map(l => l.name)
+            if (!labels.includes('enhancement') || labels.includes('bug')) return
+
+            const text = ((issue.title ?? '') + ' ' + (issue.body ?? ''))
+            const looksLikeBug = new RegExp(
+              '\\b(bug|crash(?:es|ed|ing)?|errors?|exceptions?|freez(?:e|es|ing)|frozen|stuck|broken|' +
+              "not working|doesn'?t work|won'?t (?:load|open|start|launch|connect)|" +
+              'fail(?:s|ed|ing|ure)?|loads? continuously|loading forever|infinite(?:ly)? loading|black screen)\\b',
+              'i'
+            ).test(text)
+            if (!looksLikeBug) return
+
+            const { owner, repo } = context.repo
+            try {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: 'enhancement' })
+            } catch { /* already removed */ }
+            await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: ['bug'] })
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: issue.number,
+              body: [
+                'This looks like a **bug report**, not a feature request, so it has been relabeled `bug`.',
+                'Bug reports need a log file. See the next message for how to attach one.',
+                '',
+                '---',
+                '*Automated message.*'
+              ].join('\n')
+            })
+
       - name: Ensure needs-logs label exists
         uses: actions/github-script@v7
         with:
@@ -47,7 +84,12 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const issue  = context.payload.issue
+            // Re-fetch: the event payload predates any relabeling done above
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.issue.number
+            })
             const body   = issue.body ?? ''
             const labels = issue.labels.map(l => l.name)
 
@@ -251,6 +293,59 @@ jobs:
                 '- Reply **`/rookie no`** → Rookie is also broken, this is a server outage and the issue will be closed',
                 '',
                 '*Only your reply counts — others will be ignored.*'
+              ].join('\n')
+            })
+
+      - name: Detect TLS / blocked-network errors and reply with the fix
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue
+            const text  = (issue.title ?? '') + ' ' + (issue.body ?? '')
+            const existing = issue.labels.map(l => l.name)
+            if (existing.includes('network-block')) return
+
+            // These strings mean the connection got a non-TLS answer (block page /
+            // plain HTTP), i.e. the user's ISP, DNS, router or antivirus is
+            // interfering. It is not a CyberDeck bug.
+            const tlsBlock = new RegExp(
+              'WRONG_VERSION_NUMBER|does not look like a TLS handshake|' +
+              'TLS/certificate error|ERR_SSL_PROTOCOL_ERROR|SSL routines|' +
+              'unexpected eof while reading',
+              'i'
+            ).test(text)
+            if (!tlsBlock) return
+
+            const { owner, repo } = context.repo
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: 'network-block' })
+            } catch {
+              await github.rest.issues.createLabel({
+                owner, repo, name: 'network-block', color: 'c5def5',
+                description: 'TLS/connection error caused by the reporter\'s network, not a CyberDeck bug'
+              })
+            }
+            await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: ['network-block'] })
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: issue.number,
+              body: [
+                '## 🌐 This is a network block, not a CyberDeck bug',
+                '',
+                'TLS / `WRONG_VERSION_NUMBER` / "does not look like a TLS handshake" errors mean the server connection',
+                'was answered with something that is not TLS. Your ISP, DNS, router filter, VPN or antivirus is',
+                'blocking or intercepting it.',
+                '',
+                'Try these in order:',
+                '',
+                '1. Use a **VPN** (if you already use one, turn it off and test)',
+                '2. Change your DNS to `1.1.1.1` or `8.8.8.8`',
+                '3. Turn off **HTTPS / web shield scanning** in your antivirus, and any router web filter',
+                '4. Check whether [Rookie](https://github.com/VRPirates/rookie) loads the list on the same PC. If it does not, it is the same block.',
+                '',
+                'Reply here if a VPN does not fix it and the issue will be looked at.',
+                '',
+                '---',
+                '*Automated message.*'
               ].join('\n')
             })
 

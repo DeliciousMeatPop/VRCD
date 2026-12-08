@@ -172,6 +172,30 @@ class BackupService {
   }
 
   /**
+   * Installed version of `packageName` on the device, or null if it can't be read.
+   * Saves are often not compatible across game versions (e.g. a format change
+   * from `Save 1.dat.sav` to `Save 1.sav`), so we record this with each backup
+   * and compare it at restore time.
+   */
+  private async readInstalledVersion(
+    deviceId: string,
+    packageName: string
+  ): Promise<{ code?: number; name?: string } | null> {
+    try {
+      const out = await adbService.runShellCommand(
+        deviceId,
+        `dumpsys package ${packageName} | grep -E "versionCode=|versionName="`
+      )
+      const code = (out ?? '').match(/versionCode=(\d+)/)?.[1]
+      const name = (out ?? '').match(/versionName=(\S+)/)?.[1]
+      if (!code && !name) return null
+      return { code: code ? parseInt(code, 10) : undefined, name }
+    } catch {
+      return null
+    }
+  }
+
+  /**
    * Snapshot the save data for `packageName` from the device into a new backup.
    * Applies a per-package profile when one exists (extra paths / internal data);
    * otherwise snapshots the default /sdcard/Android/data/<pkg> tree. Fails
@@ -287,6 +311,13 @@ class BackupService {
       }
 
       const primary = roots.find((r) => r.localDir === 'data') ?? roots[0]
+      const version = await this.readInstalledVersion(deviceId, packageName)
+      if (version) {
+        await this.log(
+          id,
+          `Installed app version: ${version.name ?? '?'} (versionCode ${version.code ?? '?'})`
+        )
+      }
       const entry: BackupEntry = {
         id,
         packageName,
@@ -298,6 +329,8 @@ class BackupService {
         sourcePath: primary.remotePath,
         verification: 'pending',
         roots,
+        appVersionCode: version?.code,
+        appVersionName: version?.name,
         profileApplied: !!profile,
         profileNotes: profile?.notes
       }
@@ -364,6 +397,20 @@ class BackupService {
         /* app may not be installed/running; the push below reports real problems */
       }
 
+      // Saves from a different game version often aren't readable (changed file
+      // names/format). Log it so a "restore didn't work" report shows the cause.
+      if (entry.appVersionCode !== undefined) {
+        const now = await this.readInstalledVersion(deviceId, entry.packageName)
+        if (now?.code !== undefined && now.code !== entry.appVersionCode) {
+          await this.log(
+            backupId,
+            `  WARNING: version mismatch. Backup was made on ${entry.appVersionName ?? '?'} ` +
+              `(code ${entry.appVersionCode}), installed is ${now.name ?? '?'} (code ${now.code}). ` +
+              `The game may not read saves from a different version.`
+          )
+        }
+      }
+
       for (const r of roots) {
         const localDirAbs = join(this.backupDir(backupId), ...r.localDir.split('/'))
 
@@ -393,6 +440,14 @@ class BackupService {
               backupId,
               `  Post-restore check OK: ${r.remotePath} has ${onDevice} file(s).`
             )
+            if (onDevice > r.fileCount) {
+              await this.log(
+                backupId,
+                `  Note: device has ${onDevice - r.fileCount} file(s) that were not in the backup. ` +
+                  `If the game keeps its own save files there (e.g. a newer save format), it may ` +
+                  `load those instead of the restored ones.`
+              )
+            }
           }
         } else {
           // Internal data via run-as — best-effort, never fatal.

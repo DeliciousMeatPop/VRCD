@@ -699,6 +699,9 @@ export interface BackupEntry {
    * treated as one `push` root rooted at `sourcePath` / `data`.
    */
   roots?: BackupRoot[]
+  /** Installed app version when the backup was made (for restore-time mismatch warnings). */
+  appVersionCode?: number
+  appVersionName?: string
   /** True when a per-package profile was applied when this backup was made. */
   profileApplied?: boolean
   /** Note from the applied profile, if any. */
