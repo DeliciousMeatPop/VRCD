@@ -334,6 +334,10 @@ export interface AdbAPI {
   getInstalledPackages: (serial: string) => Promise<PackageInfo[]>
   getApplicationLabel: (serial: string, packageName: string) => Promise<string | null>
   uninstallPackage: (serial: string, packageName: string) => Promise<boolean>
+  pullPackage: (
+    serial: string,
+    packageName: string
+  ) => Promise<{ path: string; apkCount: number; obbFileCount: number } | null>
   deleteGameFiles: (
     releaseName: string
   ) => Promise<{ deleted: boolean; path: string; error?: string }>

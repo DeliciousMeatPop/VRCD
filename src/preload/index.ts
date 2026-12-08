@@ -65,6 +65,11 @@ const api = {
       typedIpcRenderer.invoke('adb:get-installed-packages', serial),
     uninstallPackage: (serial: string, packageName: string): Promise<boolean> =>
       typedIpcRenderer.invoke('adb:uninstallPackage', serial, packageName),
+    pullPackage: (
+      serial: string,
+      packageName: string
+    ): Promise<{ path: string; apkCount: number; obbFileCount: number } | null> =>
+      typedIpcRenderer.invoke('adb:pullPackage', serial, packageName),
     deleteGameFiles: (
       releaseName: string
     ): Promise<{ deleted: boolean; path: string; error?: string }> =>
