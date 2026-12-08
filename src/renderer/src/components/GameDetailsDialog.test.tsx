@@ -45,6 +45,7 @@ function gameDetails(game: GameInfo): React.JSX.Element {
       downloadStatusMap={new Map()}
       onInstall={action}
       onUninstall={asyncAction}
+      onPullToPc={asyncAction}
       onReinstall={asyncAction}
       onUpdate={asyncAction}
       onRetry={action}
