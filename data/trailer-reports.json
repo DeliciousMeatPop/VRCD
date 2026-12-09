@@ -628,5 +628,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.jarjarblinkz.EvolveLauncher": {
+    "gameName": "_AppLauncher - Evolve Launcher",
+    "reports": [
+      {
+        "issue": 158,
+        "reporter": "pitrsggd",
+        "problem": "Other",
+        "currentTrailer": null,
+        "suggestedTrailer": null,
+        "reportedAt": "2026-12-09T21:33:24Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
