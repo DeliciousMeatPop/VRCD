@@ -642,5 +642,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.XrealGames.Zc15": {
+    "gameName": "Zero Caliber 2",
+    "reports": [
+      {
+        "issue": 160,
+        "reporter": "Poisonivytreez",
+        "problem": "No trailer is shown but one exists",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=q4e1_4PeiEg",
+        "reportedAt": "2026-12-13T22:37:13Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
