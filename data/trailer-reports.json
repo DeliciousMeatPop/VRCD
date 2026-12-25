@@ -656,5 +656,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.quidsonder.foosball_champs": {
+    "gameName": "Foosball Champs",
+    "reports": [
+      {
+        "issue": 164,
+        "reporter": "MASKVR92",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=4XwVOXesPuY",
+        "reportedAt": "2026-12-25T20:09:47Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
