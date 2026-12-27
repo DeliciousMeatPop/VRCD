@@ -670,5 +670,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.etermax.fightclubvr": {
+    "gameName": "Club Fight",
+    "reports": [
+      {
+        "issue": 167,
+        "reporter": "pauloloureiro512-hub",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=6m19aMZMsJ0",
+        "reportedAt": "2026-12-27T13:41:51Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
