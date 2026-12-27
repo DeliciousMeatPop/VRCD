@@ -698,5 +698,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.motionx.quest.xkart": {
+    "gameName": "Dash Dash World",
+    "reports": [
+      {
+        "issue": 169,
+        "reporter": "pauloloureiro512-hub",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": null,
+        "reportedAt": "2026-12-27T13:47:56Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
