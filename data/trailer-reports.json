@@ -684,5 +684,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.ivanovichgames.touringkartsPRO": {
+    "gameName": "Touring Karts PRO",
+    "reports": [
+      {
+        "issue": 168,
+        "reporter": "pauloloureiro512-hub",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=QIdLohsnyZo",
+        "reportedAt": "2026-12-27T13:45:51Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
