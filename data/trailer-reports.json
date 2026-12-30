@@ -712,5 +712,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.erdem.iptvcinema": {
+    "gameName": "IPTV Cinema",
+    "reports": [
+      {
+        "issue": 170,
+        "reporter": "tallysson1908-sys",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": null,
+        "reportedAt": "2026-12-30T16:25:53Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
