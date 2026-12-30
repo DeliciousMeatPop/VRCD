@@ -742,5 +742,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.polyarc.MossGame": {
+    "gameName": "Moss",
+    "reports": [
+      {
+        "issue": 174,
+        "reporter": "OptimusGREEN",
+        "problem": "No trailer is shown but one exists",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=hrjly2M7KbA",
+        "reportedAt": "2026-12-30T23:14:14Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
