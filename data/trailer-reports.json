@@ -756,5 +756,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.lvonasek.csvr": {
+    "gameName": "Counter Strike VR",
+    "reports": [
+      {
+        "issue": 175,
+        "reporter": "SnipeTVBRSG",
+        "problem": "Not a trailer (gameplay, review, music, etc.)",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=wrCPeKznm5E",
+        "reportedAt": "2027-01-02T03:30:47Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
