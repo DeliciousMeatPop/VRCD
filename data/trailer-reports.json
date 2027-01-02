@@ -770,5 +770,19 @@
       }
     ],
     "reportCount": 1
+  },
+  "com.nDreams.FrackedAppsLab": {
+    "gameName": "Fracked",
+    "reports": [
+      {
+        "issue": 176,
+        "reporter": "SnipeTVBRSG",
+        "problem": "No trailer is shown but one exists",
+        "currentTrailer": null,
+        "suggestedTrailer": "https://www.youtube.com/watch?v=JxwjZ7tlbfA",
+        "reportedAt": "2027-01-02T03:40:33Z"
+      }
+    ],
+    "reportCount": 1
   }
 }
